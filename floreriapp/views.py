@@ -1,80 +1,256 @@
+import json
+from functools import wraps
+
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import HttpResponse
+from django.http import JsonResponse
 from django.contrib.auth import authenticate
+from django.views.decorators.http import require_POST
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from rest_framework.authtoken.models import Token
-from rest_framework.authentication import TokenAuthentication
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.authentication import BaseAuthentication, SessionAuthentication
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.permissions import IsAuthenticated
+
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.exceptions import TokenError
 
 from .models import Flor, Cliente, Pedido, DetallePedido
 
+
+# ----- SESION WEB -----
+def sesion_web_requerida(vista):
+    @wraps(vista)
+    def funcion(request, *args, **kwargs):
+        access = request.session.get("access")
+        refresh = request.session.get("refresh")
+
+        if not access or not refresh:
+            request.session.flush()
+            return redirect("/")
+
+        try:
+            AccessToken(access)
+        except TokenError:
+            try:
+                serializer = TokenRefreshSerializer(data={"refresh": refresh})
+                serializer.is_valid(raise_exception=True)
+
+                nuevos_tokens = serializer.validated_data
+
+                request.session["access"] = nuevos_tokens["access"]
+
+                if "refresh" in nuevos_tokens:
+                    request.session["refresh"] = nuevos_tokens["refresh"]
+            except Exception:
+                request.session.flush()
+                return redirect("/")
+
+        return vista(request, *args, **kwargs)
+
+    return funcion
+
+
+# ----- AUTENTICACION JWT -----
+class SessionJWTAuthentication(BaseAuthentication):
+    def authenticate(self, request):
+        access = request.session.get("access")
+        refresh = request.session.get("refresh")
+
+        if not access and not refresh:
+            return None
+
+        if not access or not refresh:
+            request.session.flush()
+            raise AuthenticationFailed("Sesión expirada. Inicia sesión nuevamente.")
+
+        SessionAuthentication().enforce_csrf(request)
+
+        jwt_auth = JWTAuthentication()
+
+        try:
+            validated_token = jwt_auth.get_validated_token(access)
+        except TokenError:
+            try:
+                serializer = TokenRefreshSerializer(data={"refresh": refresh})
+                serializer.is_valid(raise_exception=True)
+
+                nuevos_tokens = serializer.validated_data
+
+                request.session["access"] = nuevos_tokens["access"]
+
+                if "refresh" in nuevos_tokens:
+                    request.session["refresh"] = nuevos_tokens["refresh"]
+
+                validated_token = jwt_auth.get_validated_token(
+                    request.session["access"]
+                )
+            except Exception:
+                request.session.flush()
+                raise AuthenticationFailed(
+                    "Tu sesión ha expirado. Inicia sesión nuevamente."
+                )
+
+        try:
+            usuario = jwt_auth.get_user(validated_token)
+
+            if not usuario.is_active:
+                request.session.flush()
+                raise AuthenticationFailed("Usuario desactivado.")
+        except AuthenticationFailed:
+            request.session.flush()
+            raise
+
+        return (usuario, validated_token)
+
+
 # ----- LOGIN -----
 def login_pagina(request):
+    if request.session.get("access") and request.session.get("refresh"):
+        return redirect("/panel/")
     return render(request, 'floreriapp/login.html')
 
+
+@require_POST
+def login_web(request):
+    try:
+        datos = json.loads(request.body)
+
+        username = datos.get("username")
+        password = datos.get("password")
+
+        if not username or not password:
+            return JsonResponse(
+                {"error": "Debes ingresar usuario y contraseña"}, status=400
+            )
+
+        usuario = authenticate(request, username=username, password=password)
+
+        if usuario is None:
+            return JsonResponse(
+                {"error": "Usuario o contraseña incorrectos"}, status=401
+            )
+
+        if not usuario.is_active:
+            return JsonResponse({"error": "La cuenta está desactivada"}, status=403)
+
+        refresh = RefreshToken.for_user(usuario)
+
+        access_token = str(refresh.access_token)
+        refresh_token = str(refresh)
+
+        request.session.flush()
+
+        request.session["access"] = access_token
+        request.session["refresh"] = refresh_token
+        request.session["usuario"] = usuario.username
+
+        request.session.set_expiry(1800)
+
+        return JsonResponse(
+            {"mensaje": "Inicio de sesión correcto", "usuario": usuario.username}
+        )
+
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Solicitud JSON inválida"}, status=400)
+
+
+# ----- CERRAR SESION -----
+@require_POST
+def cerrar_sesion(request):
+    refresh = request.session.get("refresh")
+
+    if refresh:
+        try:
+            token = RefreshToken(refresh)
+            token.blacklist()
+        except TokenError:
+            pass
+
+    request.session.flush()
+
+    return JsonResponse({"mensaje": "Sesión cerrada correctamente"})
+
+
 # ----- INICIO -----
+@sesion_web_requerida
 def inicio(request):
     flores = Flor.objects.all()
     return render(request, 'floreriapp/inicio.html', {'flores': flores})
 
+
 # ----- FLORES -----
+@sesion_web_requerida
 def listar_flores(request):
     flores = Flor.objects.all()
     return render(request, 'floreriapp/listar_flores.html', {'flores': flores})
 
+@sesion_web_requerida
 def crear_flor(request):
     return render(request, 'floreriapp/crear_flor.html')
 
+@sesion_web_requerida
 def detalle_flor(request, flor_id):
     flor = get_object_or_404(Flor, id=flor_id)
     return render(request, 'floreriapp/detalle_flor.html', {'flor': flor}) 
 
+@sesion_web_requerida
 def editar_flor(request, flor_id):
     flor = get_object_or_404(Flor, id=flor_id)
     return render(request, 'floreriapp/editar_flor.html', {'flor': flor})
 
+@sesion_web_requerida
 def eliminar_flor(request, flor_id):
     flor = get_object_or_404(Flor, id=flor_id)
     return render(request, 'floreriapp/eliminar_flor.html', {'flor': flor})
 
 
 # ----- CLIENTES -----
+@sesion_web_requerida
 def listar_clientes(request):
     clientes = Cliente.objects.all()
     return render(request, 'floreriapp/listar_clientes.html', {'clientes': clientes})
 
+@sesion_web_requerida
 def crear_cliente(request):
     return render(request, 'floreriapp/crear_cliente.html')
 
+@sesion_web_requerida
 def detalle_cliente(request, cliente_id):
     cliente = get_object_or_404(Cliente, id=cliente_id)
     return render(request, 'floreriapp/detalle_cliente.html', {'cliente': cliente})
 
+@sesion_web_requerida
 def editar_cliente(request, cliente_id):
     cliente = get_object_or_404(Cliente, id=cliente_id)
     return render(request, 'floreriapp/editar_cliente.html', {'cliente': cliente})
 
+@sesion_web_requerida
 def eliminar_cliente(request, cliente_id):
     cliente = get_object_or_404(Cliente, id=cliente_id)
     return render(request, 'floreriapp/eliminar_cliente.html', {'cliente': cliente})
 
 
 # ----- PEDIDOS -----
+@sesion_web_requerida
 def listar_pedidos(request):
     pedidos = Pedido.objects.all()
     return render(request, 'floreriapp/listar_pedidos.html', {'pedidos': pedidos})
 
+@sesion_web_requerida
 def crear_pedido(request):
     clientes = Cliente.objects.all()
     return render(request, 'floreriapp/crear_pedido.html', {'clientes': clientes, 'estados': Pedido.ESTADOS})
 
+@sesion_web_requerida
 def detalle_pedido(request, pedido_id):
     pedido = get_object_or_404(Pedido, id=pedido_id)
     return render(request, 'floreriapp/detalle_pedido.html', {'pedido': pedido})
 
+@sesion_web_requerida
 def editar_pedido(request, pedido_id):
     pedido = get_object_or_404(Pedido, id=pedido_id)
     clientes = Cliente.objects.all()
@@ -84,21 +260,25 @@ def editar_pedido(request, pedido_id):
         'estados': Pedido.ESTADOS
     })
 
+@sesion_web_requerida
 def eliminar_pedido(request, pedido_id):
     pedido = get_object_or_404(Pedido, id=pedido_id)
     return render(request, 'floreriapp/eliminar_pedido.html', {'pedido': pedido})
 
 
 # ----- DETALLES DE PEDIDO -----
+@sesion_web_requerida
 def listar_detalles(request):
     detalles = DetallePedido.objects.all()
     return render(request, 'floreriapp/listar_detalles.html', {'detalles': detalles})
 
+@sesion_web_requerida
 def crear_detalle(request):
     pedidos = Pedido.objects.all()
     flores = Flor.objects.all()
     return render(request, 'floreriapp/crear_detalle.html', {'pedidos': pedidos, 'flores': flores})
 
+@sesion_web_requerida
 def eliminar_detalle(request, detalle_id):
     detalle = get_object_or_404(DetallePedido, id=detalle_id)
     return render(request, 'floreriapp/eliminar_detalle.html', {'detalle': detalle})
@@ -106,30 +286,12 @@ def eliminar_detalle(request, detalle_id):
 
 # --------------------
 # ----- API REST -----
-class LoginAPIView(APIView):
-    permission_classes = [AllowAny]
-
-    def post(self, request):
-        username = request.data.get('username')
-        password = request.data.get('password')
-
-        usuario = authenticate(username=username, password=password)
-
-        if usuario is not None:
-            token, creado = Token.objects.get_or_create(user=usuario)
-            return Response({
-                'mensaje': 'Autenticación correcta',
-                'usuario': usuario.username,
-                'token': token.key
-            }, status=status.HTTP_200_OK)
-        
-        return Response({'error': 'Usuario o contraseña incorrecta'}, status=status.HTTP_401_UNAUTHORIZED)
 
 
 # ----------------------
 # ----- API FLORES -----
 class FlorApiView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [JWTAuthentication, SessionJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -190,7 +352,7 @@ class FlorApiView(APIView):
 
 
 class FlorDetalleApiView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [JWTAuthentication, SessionJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request, id):
@@ -249,7 +411,7 @@ class FlorDetalleApiView(APIView):
 # ------------------------
 # ----- API CLIENTES -----
 class ClienteApiView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [JWTAuthentication, SessionJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -288,7 +450,7 @@ class ClienteApiView(APIView):
 
 
 class ClienteDetalleApiView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [JWTAuthentication, SessionJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request, id):
@@ -327,7 +489,7 @@ class ClienteDetalleApiView(APIView):
 # -----------------------
 # ----- API PEDIDOS -----
 class PedidoApiView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [JWTAuthentication, SessionJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -364,7 +526,7 @@ class PedidoApiView(APIView):
 
 
 class PedidoDetalleApiView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [JWTAuthentication, SessionJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request, id):
@@ -406,7 +568,7 @@ class PedidoDetalleApiView(APIView):
 # ----------------------------------
 # ----- API DETALLES DE PEDIDO -----
 class DetallePedidoApiView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [JWTAuthentication, SessionJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -442,7 +604,7 @@ class DetallePedidoApiView(APIView):
 
 
 class DetallePedidoDetalleApiView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [JWTAuthentication, SessionJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request, id):

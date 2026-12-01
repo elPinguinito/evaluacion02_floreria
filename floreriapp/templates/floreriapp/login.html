@@ -160,6 +160,12 @@
             outline-offset: 3px;
         }
 
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
         #mensaje {
             margin-top: 20px;
             padding: 12px;
@@ -225,6 +231,8 @@
 
         <form id="formLogin">
 
+            {% csrf_token %}
+
             <label for="username">Usuario:</label>
             <input
                 type="text"
@@ -247,7 +255,7 @@
                 required
             >
 
-            <button type="submit">Ingresar</button>
+            <button type="submit" id="btnIngresar">Ingresar</button>
 
         </form>
 
@@ -258,6 +266,8 @@
     <script>
         const formulario = document.getElementById('formLogin');
         const mensaje = document.getElementById('mensaje');
+        const boton = document.getElementById('btnIngresar');
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
         formulario.addEventListener('submit', async function(event) {
             event.preventDefault();
@@ -267,12 +277,16 @@
 
             mensaje.textContent = '';
             mensaje.className = '';
+            boton.disabled = true;
+            boton.textContent = 'Validando...';
 
             try {
-                const respuesta = await fetch('/api/login/', {
+                const respuesta = await fetch('/web/login/', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
-                        'Content-Type': 'application/json'
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
                     },
                     body: JSON.stringify({
                         username: username,
@@ -283,14 +297,10 @@
                 const datos = await respuesta.json();
 
                 if (respuesta.ok) {
-                    sessionStorage.setItem('token', datos.token);
-
-                    mensaje.textContent = 'Inicio de sesión correcto. Entrando al panel...';
+                    mensaje.textContent = 'Inicio de sesión correcto';
                     mensaje.className = 'exito';
 
-                    setTimeout(() => {
-                        window.location.href = '/panel/';
-                    }, 1000);
+                    window.location.href = '/panel/';
                 } else {
                     mensaje.textContent =
                         datos.error || 'Error al iniciar sesión';
@@ -303,6 +313,9 @@
                     'No se pudo conectar con el servidor. Intenta nuevamente.';
 
                 mensaje.className = 'error';
+            } finally {
+                boton.disabled = false;
+                boton.textContent = 'Ingresar';
             }
         });
     </script>

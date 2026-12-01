@@ -1,11 +1,14 @@
 from django.urls import path
 from . import views
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 urlpatterns = [
     # ------------------ Principal / Autenticación ----------------------
     path('', views.login_pagina, name='login'),
+    path('web/login/', views.login_web, name='login_web'),
+    path('web/logout/', views.cerrar_sesion, name='cerrar_sesion'),
     path('panel/', views.inicio, name='inicio'),
-    
+
     # ------------------Flores----------------------
     path('flores/', views.listar_flores, name='listar_flores'),
     path('flores/crear/', views.crear_flor, name='crear_flor'),
@@ -34,8 +37,6 @@ urlpatterns = [
 
     # --------------------
     # ----- API REST -----
-    path('api/login/', views.LoginAPIView.as_view(), name='api_login'),
-    
     # API Flores
     path('api/flores/', views.FlorApiView.as_view(), name='api_flores_lista'),
     path('api/flores/<int:id>/', views.FlorDetalleApiView.as_view(), name='api_flor_detalle'),
@@ -51,4 +52,8 @@ urlpatterns = [
     # API Detalles de Pedido
     path('api/detalles/', views.DetallePedidoApiView.as_view(), name='api_detalles_lista'),
     path('api/detalles/<int:id>/', views.DetallePedidoDetalleApiView.as_view(), name='api_detalle_detalle'),
+
+    # API JWT
+    path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
 ]
