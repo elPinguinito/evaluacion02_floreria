@@ -195,7 +195,7 @@
     </svg>
 
     <div id="mensaje-carga">Cargando información de la flor...</div>
-    <div id="mensaje-error">No se pudo cargar la información. Verifique su conexión.</div>
+    <div id="mensaje-error">No se pudo cargar la información de la flor.</div>
 
     <div class="contenedor-detalle" id="contenedor-detalle">
         <div class="header-decoracion">🌷 🌿 🌺</div>
@@ -243,22 +243,29 @@
     </div>
 
     <script>
-        const token = sessionStorage.getItem('token');
         const florId = "{{ flor.id }}";
+        const mensajeCarga = document.getElementById('mensaje-carga');
+        const mensajeError = document.getElementById('mensaje-error');
+        const contenedor = document.getElementById('contenedor-detalle');
 
-        if (!token) {
-            window.location.href = "{% url 'login' %}";
-        }
-
+        // =========================================
+        // OBTENER FLOR DETALLE - GET
+        // API: /api/flores/<id>/
+        // =========================================
         async function cargarDatosFlor() {
             try {
                 const respuesta = await fetch(`/api/flores/${florId}/`, {
                     method: 'GET',
+                    credentials: 'same-origin',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json'
                     }
                 });
+
+                if (respuesta.status === 401) {
+                    window.location.replace('/?expired=1');
+                    return;
+                }
 
                 if (respuesta.ok) {
                     const datos = await respuesta.json();
@@ -272,15 +279,16 @@
                     document.getElementById('val-stock').textContent = datos.stock + ' unidades';
                     document.getElementById('val-disponible').textContent = datos.disponible ? 'Disponible para la venta' : 'No disponible';
 
-                    document.getElementById('mensaje-carga').style.display = 'none';
-                    document.getElementById('contenedor-detalle').style.display = 'block';
+                    mensajeCarga.style.display = 'none';
+                    contenedor.style.display = 'block';
                 } else {
-                    document.getElementById('mensaje-carga').style.display = 'none';
-                    document.getElementById('mensaje-error').style.display = 'block';
+                    mensajeCarga.style.display = 'none';
+                    mensajeError.style.display = 'block';
                 }
             } catch (error) {
-                document.getElementById('mensaje-carga').style.display = 'none';
-                document.getElementById('mensaje-error').style.display = 'block';
+                console.error('Error al cargar flor:', error);
+                mensajeCarga.style.display = 'none';
+                mensajeError.style.display = 'block';
             }
         }
 

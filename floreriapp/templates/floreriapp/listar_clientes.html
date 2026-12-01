@@ -3,14 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lista de Clientes - Florería</title>
+    <title>Listado de Clientes - Florería</title>
     <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Georgia', 'Segoe UI', serif;
             background-color: #faf6f0;
@@ -25,173 +20,109 @@
             position: relative;
             overflow-x: hidden;
         }
-
-        .floral-corner-tl {
-            position: fixed;
-            top: -30px;
-            left: -30px;
-            width: 240px;
-            height: 240px;
-            pointer-events: none;
-            opacity: 0.22;
-            z-index: 0;
-        }
-
-        .floral-corner-br {
-            position: fixed;
-            bottom: -30px;
-            right: -30px;
-            width: 240px;
-            height: 240px;
-            pointer-events: none;
-            opacity: 0.22;
-            transform: rotate(180deg);
-            z-index: 0;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 900px;
+        .floral-corner-tl { position: fixed; top: -30px; left: -30px; width: 240px; height: 240px; pointer-events: none; opacity: 0.22; z-index: 0; }
+        .floral-corner-br { position: fixed; bottom: -30px; right: -30px; width: 240px; height: 240px; pointer-events: none; opacity: 0.22; transform: rotate(180deg); z-index: 0; }
+        .contenedor-tabla {
             background-color: #ffffff;
-            padding: 40px;
+            padding: 35px 30px;
             border-radius: 16px;
             box-shadow: 0 10px 30px rgba(74, 107, 93, 0.08);
+            width: 100%;
+            max-width: 900px;
             border-top: 6px solid #4a6b5d;
             border-bottom: 3px solid #e8b4b8;
             position: relative;
             z-index: 1;
         }
-
-        .header-decoracion {
-            text-align: center;
-            font-size: 28px;
-            margin-bottom: 8px;
-        }
-
-        h1 {
-            color: #2c4a3b;
+        .header-seccion {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
             margin-bottom: 25px;
-            font-size: 30px;
-            text-align: center;
-            font-weight: 500;
-            letter-spacing: 0.5px;
+            flex-wrap: wrap;
+            gap: 15px;
         }
-
+        h1 { color: #2c4a3b; font-size: 26px; font-weight: 500; letter-spacing: 0.5px; }
         .btn-crear {
-            display: inline-block;
             background-color: #4a6b5d;
             color: #ffffff;
-            padding: 12px 22px;
+            padding: 10px 18px;
             border-radius: 8px;
             text-decoration: none;
-            font-weight: 600;
-            font-size: 13.5px;
-            margin-bottom: 25px;
-            transition: all 0.25s ease;
             font-family: 'Segoe UI', sans-serif;
-            letter-spacing: 0.3px;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.25s ease;
             box-shadow: 0 2px 6px rgba(74, 107, 93, 0.15);
         }
-
-        .btn-crear:hover {
-            background-color: #3b5249;
-            transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(74, 107, 93, 0.25);
-        }
-
+        .btn-crear:hover { background-color: #3b5249; transform: translateY(-2px); }
         table {
             width: 100%;
             border-collapse: collapse;
-            margin-bottom: 25px;
-            font-size: 14px;
+            margin-top: 10px;
             font-family: 'Segoe UI', sans-serif;
+            font-size: 14px;
         }
-
         th {
             background-color: #f7ebe8;
             color: #3b5249;
             text-align: left;
-            padding: 13px 12px;
+            padding: 12px 14px;
             font-weight: 600;
             text-transform: uppercase;
             font-size: 12px;
             letter-spacing: 0.6px;
             border-bottom: 2px solid #e8b4b8;
         }
-
-        td {
-            padding: 13px 12px;
-            border-bottom: 1px solid #f5eaeb;
-            color: #2c3531;
-        }
-
-        tr:nth-child(even) {
-            background-color: #fdfaf7;
-        }
-
-        tr:hover {
-            background-color: #f9edea;
-        }
-
-        .acciones-cell a {
-            color: #4a6b5d;
+        td { padding: 12px 14px; border-bottom: 1px solid #f5eaeb; color: #2c3531; }
+        tr:nth-child(even) { background-color: #fdfaf7; }
+        tr:hover { background-color: #f9edea; }
+        .acciones-td { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn-accion {
+            padding: 6px 12px;
+            border-radius: 6px;
             text-decoration: none;
+            font-size: 12px;
             font-weight: 600;
-            font-size: 13px;
-            margin: 0 4px;
-            transition: color 0.2s ease;
+            transition: all 0.2s ease;
         }
-
-        .acciones-cell a:hover {
-            color: #2c4a3b;
-            text-decoration: underline;
-        }
-
-        .acciones-cell a.eliminar {
-            color: #c62828;
-        }
-
-        .acciones-cell a.eliminar:hover {
-            color: #b71c1c;
-        }
-
-        .volver-link {
+        .btn-ver { background-color: #e2e8f0; color: #334155; }
+        .btn-ver:hover { background-color: #cbd5e1; }
+        .btn-editar { background-color: #dbeafe; color: #1e40af; }
+        .btn-editar:hover { background-color: #bfdbfe; }
+        .btn-eliminar { background-color: #fee2e2; color: #991b1b; }
+        .btn-eliminar:hover { background-color: #fca5a5; }
+        a.volver {
+            display: block;
+            text-align: center;
             color: #4a6b5d;
             text-decoration: none;
+            font-family: 'Segoe UI', sans-serif;
             font-weight: 600;
             font-size: 14px;
-            display: inline-block;
-            transition: color 0.2s ease;
-            font-family: 'Segoe UI', sans-serif;
+            margin-top: 25px;
+            position: relative;
+            z-index: 1;
         }
-
-        .volver-link:hover {
-            color: #2c4a3b;
-            text-decoration: underline;
-        }
+        a.volver:hover { color: #2c4a3b; text-decoration: underline; }
+        #mensaje-carga { font-size: 15px; color: #6b7c72; text-align: center; margin: 30px 0; font-family: 'Segoe UI', sans-serif; }
+        #mensaje-error { display: none; background-color: #ffebee; color: #c62828; padding: 15px; border-radius: 8px; text-align: center; font-weight: 600; font-family: 'Segoe UI', sans-serif; border: 1px solid #ffcdd2; margin-top: 15px; }
     </style>
 </head>
 <body>
+    <svg class="floral-corner-tl" viewBox="0 0 200 200"><path fill="#d88a9a" d="M40,20 C60,5 90,15 95,40 C110,30 135,45 130,70 C145,85 140,115 115,120 C120,140 100,165 80,155 C65,170 35,160 30,135 C10,135 0,110 10,90 C-5,70 10,40 30,45 C30,30 35,20 40,20 Z"/><circle cx="75" cy="90" r="14" fill="#e6b89c"/><path fill="#4a6b5d" d="M140,120 C160,110 180,125 175,145 C190,155 185,180 165,185 C160,200 135,195 130,180 C115,185 100,170 110,155 C95,145 105,125 125,130 C130,120 135,120 140,120 Z"/></svg>
+    <svg class="floral-corner-br" viewBox="0 0 200 200"><path fill="#d88a9a" d="M40,20 C60,5 90,15 95,40 C110,30 135,45 130,70 C145,85 140,115 115,120 C120,140 100,165 80,155 C65,170 35,160 30,135 C10,135 0,110 10,90 C-5,70 10,40 30,45 C30,30 35,20 40,20 Z"/><circle cx="75" cy="90" r="14" fill="#e6b89c"/><path fill="#4a6b5d" d="M140,120 C160,110 180,125 175,145 C190,155 185,180 165,185 C160,200 135,195 130,180 C115,185 100,170 110,155 C95,145 105,125 125,130 C130,120 135,120 140,120 Z"/></svg>
 
-    <svg class="floral-corner-tl" viewBox="0 0 200 200">
-        <path fill="#d88a9a" d="M40,20 C60,5 90,15 95,40 C110,30 135,45 130,70 C145,85 140,115 115,120 C120,140 100,165 80,155 C65,170 35,160 30,135 C10,135 0,110 10,90 C-5,70 10,40 30,45 C30,30 35,20 40,20 Z"/>
-        <circle cx="75" cy="90" r="14" fill="#e6b89c"/>
-        <path fill="#4a6b5d" d="M140,120 C160,110 180,125 175,145 C190,155 185,180 165,185 C160,200 135,195 130,180 C115,185 100,170 110,155 C95,145 105,125 125,130 C130,120 135,120 140,120 Z"/>
-    </svg>
+    <div class="contenedor-tabla">
+        <div class="header-seccion">
+            <h1>👥 Gestión de Clientes</h1>
+            <a href="{% url 'crear_cliente' %}" class="btn-crear">+ Nuevo cliente</a>
+        </div>
 
-    <svg class="floral-corner-br" viewBox="0 0 200 200">
-        <path fill="#d88a9a" d="M40,20 C60,5 90,15 95,40 C110,30 135,45 130,70 C145,85 140,115 115,120 C120,140 100,165 80,155 C65,170 35,160 30,135 C10,135 0,110 10,90 C-5,70 10,40 30,45 C30,30 35,20 40,20 Z"/>
-        <circle cx="75" cy="90" r="14" fill="#e6b89c"/>
-        <path fill="#4a6b5d" d="M140,120 C160,110 180,125 175,145 C190,155 185,180 165,185 C160,200 135,195 130,180 C115,185 100,170 110,155 C95,145 105,125 125,130 C130,120 135,120 140,120 Z"/>
-    </svg>
+        <div id="mensaje-carga">Cargando lista de clientes...</div>
+        <div id="mensaje-error">Error al obtener los clientes desde el servidor.</div>
 
-    <div class="container">
-        <div class="header-decoracion">👤 🌿 🌺</div>
-        <h1>Listado de Clientes</h1>
-
-        <a href="{% url 'crear_cliente' %}" class="btn-crear"> + Registrar nuevo cliente</a>
-
-        <table>
+        <table id="tabla-clientes" style="display: none;">
             <thead>
                 <tr>
                     <th>ID</th>
@@ -202,72 +133,68 @@
                     <th>Acciones</th>
                 </tr>
             </thead>
-            <tbody id="tabla-clientes-body">
-                <tr>
-                    <td colspan="6" style="text-align: center; color: #777;">Cargando lista de clientes...</td>
-                </tr>
-            </tbody>
+            <tbody id="tbody-clientes"></tbody>
         </table>
-
-        <a href="{% url 'inicio' %}" class="volver-link">Volver al inicio</a>
     </div>
 
+    <a href="{% url 'inicio' %}" class="volver">Volver al panel principal</a>
+
     <script>
-        const token = sessionStorage.getItem('token');
-
-        if (!token) {
-            window.location.href = "{% url 'login' %}";
-        }
-
         async function cargarClientes() {
-            const tbody = document.getElementById('tabla-clientes-body');
-            const urlDetalleBase = "{% url 'detalle_cliente' 0 %}";
-            const urlEditarBase = "{% url 'editar_cliente' 0 %}";
-            const urlEliminarBase = "{% url 'eliminar_cliente' 0 %}";
+            const mensajeCarga = document.getElementById('mensaje-carga');
+            const mensajeError = document.getElementById('mensaje-error');
+            const tabla = document.getElementById('tabla-clientes');
+            const tbody = document.getElementById('tbody-clientes');
 
             try {
                 const respuesta = await fetch('/api/clientes/', {
                     method: 'GET',
+                    credentials: 'same-origin',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json'
                     }
                 });
+
+                if (respuesta.status === 401) {
+                    window.location.replace('/?expired=1');
+                    return;
+                }
 
                 if (respuesta.ok) {
                     const clientes = await respuesta.json();
                     tbody.innerHTML = '';
 
                     if (clientes.length === 0) {
-                        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #777;">No hay clientes registrados.</td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">No hay clientes registrados.</td></tr>';
                     } else {
                         clientes.forEach(cliente => {
                             const tr = document.createElement('tr');
-
-                            const urlDetalle = urlDetalleBase.replace('0', cliente.id);
-                            const urlEditar = urlEditarBase.replace('0', cliente.id);
-                            const urlEliminar = urlEliminarBase.replace('0', cliente.id);
-
                             tr.innerHTML = `
-                                <td>${cliente.id}</td>
-                                <td><strong>${cliente.nombre}</strong></td>
+                                <td>#${cliente.id}</td>
+                                <td>${cliente.nombre}</td>
                                 <td>${cliente.email}</td>
                                 <td>${cliente.telefono}</td>
                                 <td>${cliente.direccion}</td>
-                                <td class="acciones-cell">
-                                    <a href="${urlDetalle}">Ver</a> |
-                                    <a href="${urlEditar}">Editar</a> |
-                                    <a href="${urlEliminar}" class="eliminar">Eliminar</a>
+                                <td class="acciones-td">
+                                    <a href="/clientes/${cliente.id}/" class="btn-accion btn-ver">Ver</a>
+                                    <a href="/clientes/${cliente.id}/editar/" class="btn-accion btn-editar">Editar</a>
+                                    <a href="/clientes/${cliente.id}/eliminar/" class="btn-accion btn-eliminar">Eliminar</a>
                                 </td>
                             `;
                             tbody.appendChild(tr);
                         });
                     }
+
+                    mensajeCarga.style.display = 'none';
+                    tabla.style.display = 'table';
                 } else {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #c62828;">Error al cargar la lista de clientes.</td></tr>';
+                    mensajeCarga.style.display = 'none';
+                    mensajeError.style.display = 'block';
                 }
             } catch (error) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #c62828;">Error de conexión con el servidor.</td></tr>';
+                console.error('Error al cargar clientes:', error);
+                mensajeCarga.style.display = 'none';
+                mensajeError.style.display = 'block';
             }
         }
 
