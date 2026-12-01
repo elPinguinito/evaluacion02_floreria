@@ -101,6 +101,12 @@
             transform: translateY(0);
         }
 
+        .btn-logout:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
         h1 {
             color: #2c4a3b;
             margin-bottom: 10px;
@@ -223,6 +229,8 @@
 </head>
 <body>
 
+    {% csrf_token %}
+
     <svg class="floral-corner-tl" viewBox="0 0 200 200">
         <path fill="#d88a9a" d="M40,20 C60,5 90,15 95,40 C110,30 135,45 130,70 C145,85 140,115 115,120 C120,140 100,165 80,155 C65,170 35,160 30,135 C10,135 0,110 10,90 C-5,70 10,40 30,45 C30,30 35,20 40,20 Z"/>
         <circle cx="75" cy="90" r="14" fill="#e6b89c"/>
@@ -239,11 +247,11 @@
         <!-- Barra superior con icono decorativo y botón de cerrar sesión -->
         <div class="top-bar">
             <div class="header-decoracion">🌸 🌿 🌺</div>
-            <button id="btnCerrarSesion" class="btn-logout">🚪 Cerrar Sesión</button>
+            <button type="button" id="btnCerrarSesion" class="btn-logout">🚪 Cerrar Sesión</button>
         </div>
 
         <h1>Panel de Control - Florería</h1>
-        <p class="bienvenida">Bienvenido al sistema de administración de la floristería.</p>
+        <p class="bienvenida">Bienvenido, <strong>{{ request.session.usuario }}</strong>, al sistema de administración de la floristería.</p>
 
         <h2>Navegación del Sistema</h2>
         <ul class="grid-menu">
@@ -275,16 +283,42 @@
     </div>
 
     <script>
-        const token = sessionStorage.getItem('token') || localStorage.getItem('token');
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
-        if (!token) {
-            window.location.href = "{% url 'login' %}";
+        function redirigirLogin() {
+            window.location.replace("/?expired=1");
         }
 
-        document.getElementById('btnCerrarSesion').addEventListener('click', function() {
-            sessionStorage.removeItem('token');
-            localStorage.removeItem('token');
-            window.location.href = "{% url 'login' %}";
+        document.getElementById('btnCerrarSesion').addEventListener('click', async function() {
+            const confirmar = confirm("¿Estás seguro de que deseas cerrar tu sesión?");
+            if (!confirmar) {
+                return;
+            }
+
+            this.disabled = true;
+            this.textContent = "Cerrando sesión...";
+
+            try {
+                const respuesta = await fetch('/web/logout/', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'X-CSRFToken': csrfToken
+                    }
+                });
+
+                if (respuesta.ok) {
+                    window.location.replace("{% url 'login' %}");
+                } else {
+                    alert("No fue posible cerrar la sesión.");
+                    this.disabled = false;
+                    this.textContent = "🚪 Cerrar Sesión";
+                }
+            } catch (error) {
+                alert("Error de conexión al cerrar sesión.");
+                this.disabled = false;
+                this.textContent = "🚪 Cerrar Sesión";
+            }
         });
 
         async function cargarFlores() {
@@ -293,11 +327,21 @@
             try {
                 const respuesta = await fetch('/api/flores/', {
                     method: 'GET',
+                    credentials: 'same-origin',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json'
                     }
                 });
+
+                if (respuesta.status === 401) {
+                    redirigirLogin();
+                    return;
+                }
+
+                if (respuesta.status === 403) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #c62828;">Acceso rechazado. Verifica tu sesión y los permisos.</td></tr>';
+                    return;
+                }
 
                 if (respuesta.ok) {
                     const flores = await respuesta.json();
