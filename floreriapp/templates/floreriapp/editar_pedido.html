@@ -154,6 +154,12 @@
             transform: translateY(0);
         }
 
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
         a.volver {
             display: block;
             text-align: center;
@@ -173,19 +179,35 @@
             text-decoration: underline;
         }
 
-        #mensaje {
+        .mensaje {
+            display: none;
             margin-top: 15px;
             padding: 12px;
             border-radius: 8px;
             font-size: 13px;
             text-align: center;
-            display: none;
             font-weight: 600;
             font-family: 'Segoe UI', sans-serif;
+        }
+
+        .mensaje-error {
+            display: block;
+            color: #c62828;
+            background-color: #ffebee;
+            border: 1px solid #ffcdd2;
+        }
+
+        .mensaje-exito {
+            display: block;
+            color: #1b5e20;
+            background-color: #e8f5e9;
+            border: 1px solid #c8e6c9;
         }
     </style>
 </head>
 <body>
+
+    {% csrf_token %}
 
     <svg class="floral-corner-tl" viewBox="0 0 200 200">
         <path fill="#d88a9a" d="M40,20 C60,5 90,15 95,40 C110,30 135,45 130,70 C145,85 140,115 115,120 C120,140 100,165 80,155 C65,170 35,160 30,135 C10,135 0,110 10,90 C-5,70 10,40 30,45 C30,30 35,20 40,20 Z"/>
@@ -201,7 +223,7 @@
 
     <div class="contenedor-form">
         <div class="header-decoracion">📦 🌿 🌺</div>
-        <h1 id="titulo-editar">Editar Pedido #{{ pedido.id }}</h1>
+        <h1 id="titulo-editar">Editar pedido</h1>
 
         <form id="formEditarPedido">
             <div class="campo-grupo">
@@ -209,8 +231,8 @@
                 <select id="cliente" name="cliente" required>
                     <option value="">-- Seleccione un cliente --</option>
                     {% for cliente in clientes %}
-                        <option value="{{ cliente.id }}" {% if cliente.id == pedido.cliente.id %}selected{% endif %}>
-                            {{ cliente.nombre }}
+                        <option value="{{ cliente.id }}" {% if pedido.cliente.id == cliente.id %}selected{% endif %}>
+                            {{ cliente.nombre }} ({{ cliente.email }})
                         </option>
                     {% endfor %}
                 </select>
@@ -223,14 +245,14 @@
 
             <div class="campo-grupo">
                 <label for="direccion_entrega">Dirección de entrega:</label>
-                <input type="text" id="direccion_entrega" name="direccion_entrega" value="{{ pedido.direccion_entrega }}" maxlength="150" required>
+                <input type="text" id="direccion_entrega" name="direccion_entrega" maxlength="200" value="{{ pedido.direccion_entrega }}" required>
             </div>
 
             <div class="campo-grupo">
                 <label for="estado">Estado del pedido:</label>
                 <select id="estado" name="estado" required>
                     {% for valor, etiqueta in estados %}
-                        <option value="{{ valor }}" {% if valor == pedido.estado %}selected{% endif %}>
+                        <option value="{{ valor }}" {% if pedido.estado == valor %}selected{% endif %}>
                             {{ etiqueta }}
                         </option>
                     {% endfor %}
@@ -239,13 +261,13 @@
 
             <div class="campo-grupo">
                 <label for="total">Total ($):</label>
-                <input type="number" id="total" name="total" value="{{ pedido.total }}" min="0" max="10000000" required>
+                <input type="number" id="total" name="total" value="{{ pedido.total }}" min="0" required>
             </div>
 
-            <button type="submit">Actualizar pedido</button>
+            <button type="submit" id="btnGuardar">Actualizar pedido</button>
         </form>
 
-        <p id="mensaje"></p>
+        <div id="mensaje" class="mensaje" role="alert"></div>
     </div>
 
     <a href="{% url 'listar_pedidos' %}" class="volver">Volver a la lista de pedidos</a>
@@ -253,87 +275,123 @@
     <script>
         const formulario = document.getElementById('formEditarPedido');
         const mensaje = document.getElementById('mensaje');
-        const token = sessionStorage.getItem('token');
+        const botonGuardar = document.getElementById('btnGuardar');
         const pedidoId = "{{ pedido.id }}";
 
-        if (!token) {
-            window.location.href = "{% url 'login' %}";
-        }
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
+        // =========================================
+        // OBTENER PEDIDO - GET
+        // API: /api/pedidos/<id>/
+        // =========================================
         async function cargarDatosPedido() {
             try {
                 const respuesta = await fetch(`/api/pedidos/${pedidoId}/`, {
                     method: 'GET',
+                    credentials: 'same-origin',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json'
                     }
                 });
 
+                if (respuesta.status === 401) {
+                    window.location.replace('/?expired=1');
+                    return;
+                }
+
                 if (respuesta.ok) {
                     const datos = await respuesta.json();
-                    document.getElementById('cliente').value = datos.cliente_id;
-                    document.getElementById('fecha_pedido').value = datos.fecha_pedido;
-                    document.getElementById('direccion_entrega').value = datos.direccion_entrega;
-                    document.getElementById('estado').value = datos.estado;
-                    document.getElementById('total').value = datos.total;
+                    document.getElementById('titulo-editar').textContent = 'Editar Pedido #' + datos.id;
+                    if (datos.cliente_id) document.getElementById('cliente').value = datos.cliente_id;
+                    if (datos.fecha_pedido) document.getElementById('fecha_pedido').value = datos.fecha_pedido;
+                    if (datos.direccion_entrega) document.getElementById('direccion_entrega').value = datos.direccion_entrega;
+                    if (datos.estado) document.getElementById('estado').value = datos.estado;
+                    if (datos.total !== undefined) document.getElementById('total').value = datos.total;
                 }
-            } catch (error) {}
+            } catch (error) {
+                console.error('Error al cargar datos del pedido:', error);
+            }
         }
 
         cargarDatosPedido();
 
+        // =========================================
+        // ACTUALIZAR PEDIDO - PUT
+        // API: /api/pedidos/<id>/
+        // =========================================
         formulario.addEventListener('submit', async function(event) {
             event.preventDefault();
 
+            const clienteId = parseInt(document.getElementById('cliente').value);
+            const fechaPedido = document.getElementById('fecha_pedido').value;
+            const direccionEntrega = document.getElementById('direccion_entrega').value.trim();
+            const estado = document.getElementById('estado').value;
+            const total = parseInt(document.getElementById('total').value);
+
+            if (!clienteId || !fechaPedido || !direccionEntrega) {
+                mostrarMensaje('Debes seleccionar cliente, fecha y dirección.', 'error');
+                return;
+            }
+
             const datosPedido = {
-                cliente_id: parseInt(document.getElementById('cliente').value),
-                fecha_pedido: document.getElementById('fecha_pedido').value,
-                direccion_entrega: document.getElementById('direccion_entrega').value.trim(),
-                estado: document.getElementById('estado').value,
-                total: parseInt(document.getElementById('total').value)
+                cliente_id: clienteId,
+                fecha_pedido: fechaPedido,
+                direccion_entrega: direccionEntrega,
+                estado: estado,
+                total: total
             };
 
-            mensaje.style.display = 'block';
-            mensaje.style.color = '#555';
-            mensaje.style.backgroundColor = '#faf8f5';
-            mensaje.style.border = '1px solid #ebdada';
-            mensaje.textContent = 'Actualizando pedido...';
+            botonGuardar.disabled = true;
+            botonGuardar.textContent = 'Actualizando...';
 
             try {
                 const respuesta = await fetch(`/api/pedidos/${pedidoId}/`, {
                     method: 'PUT',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json',
+                        'X-CSRFToken': csrfToken
                     },
                     body: JSON.stringify(datosPedido)
                 });
 
+                if (respuesta.status === 401) {
+                    window.location.replace('/?expired=1');
+                    return;
+                }
+
                 const datos = await respuesta.json();
 
                 if (respuesta.ok) {
-                    mensaje.style.color = '#1b5e20';
-                    mensaje.style.backgroundColor = '#e8f5e9';
-                    mensaje.style.border = '1px solid #c8e6c9';
-                    mensaje.textContent = 'Pedido actualizado correctamente.';
-                    
-                    setTimeout(() => {
+                    mostrarMensaje('Pedido actualizado correctamente. Volviendo a la lista...', 'exito');
+
+                    setTimeout(function() {
                         window.location.href = "{% url 'listar_pedidos' %}";
                     }, 1200);
+                } else if (respuesta.status === 403) {
+                    mostrarMensaje('Acceso rechazado. Comprueba tu sesión y el token CSRF.', 'error');
                 } else {
-                    mensaje.style.color = '#c62828';
-                    mensaje.style.backgroundColor = '#ffebee';
-                    mensaje.style.border = '1px solid #ffcdd2';
-                    mensaje.textContent = datos.error || 'Error al actualizar el pedido.';
+                    mostrarMensaje(datos.error || 'Error al actualizar el pedido.', 'error');
                 }
             } catch (error) {
-                mensaje.style.color = '#c62828';
-                mensaje.style.backgroundColor = '#ffebee';
-                mensaje.style.border = '1px solid #ffcdd2';
-                mensaje.textContent = 'Error de conexión con el servidor.';
+                console.error('Error al actualizar pedido:', error);
+                mostrarMensaje('Error de conexión con el servidor.', 'error');
+            } finally {
+                botonGuardar.disabled = false;
+                botonGuardar.textContent = 'Actualizar pedido';
             }
         });
+
+        // =========================================
+        // MOSTRAR MENSAJES
+        // =========================================
+        function mostrarMensaje(texto, tipo) {
+            mensaje.textContent = texto;
+            mensaje.className = tipo === 'exito'
+                ? 'mensaje mensaje-exito'
+                : 'mensaje mensaje-error';
+        }
     </script>
 </body>
 </html>

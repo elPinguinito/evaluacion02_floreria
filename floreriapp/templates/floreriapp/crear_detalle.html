@@ -152,6 +152,12 @@
             transform: translateY(0);
         }
 
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
         a.volver {
             display: block;
             text-align: center;
@@ -171,19 +177,35 @@
             text-decoration: underline;
         }
 
-        #mensaje {
+        .mensaje {
+            display: none;
             margin-top: 15px;
             padding: 12px;
             border-radius: 8px;
             font-size: 13px;
             text-align: center;
-            display: none;
             font-weight: 600;
             font-family: 'Segoe UI', sans-serif;
+        }
+
+        .mensaje-error {
+            display: block;
+            color: #c62828;
+            background-color: #ffebee;
+            border: 1px solid #ffcdd2;
+        }
+
+        .mensaje-exito {
+            display: block;
+            color: #1b5e20;
+            background-color: #e8f5e9;
+            border: 1px solid #c8e6c9;
         }
     </style>
 </head>
 <body>
+
+    {% csrf_token %}
 
     <svg class="floral-corner-tl" viewBox="0 0 200 200">
         <path fill="#d88a9a" d="M40,20 C60,5 90,15 95,40 C110,30 135,45 130,70 C145,85 140,115 115,120 C120,140 100,165 80,155 C65,170 35,160 30,135 C10,135 0,110 10,90 C-5,70 10,40 30,45 C30,30 35,20 40,20 Z"/>
@@ -232,10 +254,10 @@
                 <input type="number" id="precio_unitario" name="precio_unitario" value="0" min="0" max="20000" required>
             </div>
 
-            <button type="submit">Agregar ítem al pedido</button>
+            <button type="submit" id="btnGuardar">Agregar ítem al pedido</button>
         </form>
 
-        <p id="mensaje"></p>
+        <div id="mensaje" class="mensaje" role="alert"></div>
     </div>
 
     <a href="{% url 'listar_detalles' %}" class="volver">Volver a la lista de detalles</a>
@@ -245,15 +267,12 @@
         const mensaje = document.getElementById('mensaje');
         const selectFlor = document.getElementById('flor');
         const inputPrecio = document.getElementById('precio_unitario');
-        const token = sessionStorage.getItem('token');
+        const botonGuardar = document.getElementById('btnGuardar');
 
-        if (!token) {
-            window.location.href = "{% url 'login' %}";
-        }
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
         selectFlor.addEventListener('change', function() {
             const opcionSeleccionada = this.options[this.selectedIndex];
-            
             if (!opcionSeleccionada.value) {
                 inputPrecio.value = 0;
                 return;
@@ -270,56 +289,82 @@
             }
         });
 
+        // =========================================
+        // CREAR DETALLE DE PEDIDO - POST
+        // API: /api/detalles/
+        // =========================================
         formulario.addEventListener('submit', async function(event) {
             event.preventDefault();
 
+            const pedidoId = parseInt(document.getElementById('pedido').value);
+            const florId = parseInt(document.getElementById('flor').value);
+            const cantidad = parseInt(document.getElementById('cantidad').value);
+            const precioUnitario = parseInt(document.getElementById('precio_unitario').value);
+
+            if (!pedidoId || !florId) {
+                mostrarMensaje('Debes seleccionar un pedido y una flor.', 'error');
+                return;
+            }
+
             const datosDetalle = {
-                pedido_id: parseInt(document.getElementById('pedido').value),
-                flor_id: parseInt(document.getElementById('flor').value),
-                cantidad: parseInt(document.getElementById('cantidad').value),
-                precio_unitario: parseInt(document.getElementById('precio_unitario').value)
+                pedido_id: pedidoId,
+                flor_id: florId,
+                cantidad: cantidad,
+                precio_unitario: precioUnitario
             };
 
-            mensaje.style.display = 'block';
-            mensaje.style.color = '#555';
-            mensaje.style.backgroundColor = '#faf8f5';
-            mensaje.style.border = '1px solid #ebdada';
-            mensaje.textContent = 'Guardando detalle...';
+            botonGuardar.disabled = true;
+            botonGuardar.textContent = 'Guardando...';
 
             try {
                 const respuesta = await fetch('/api/detalles/', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json',
+                        'X-CSRFToken': csrfToken
                     },
                     body: JSON.stringify(datosDetalle)
                 });
 
+                if (respuesta.status === 401) {
+                    window.location.replace('/?expired=1');
+                    return;
+                }
+
                 const datos = await respuesta.json();
 
                 if (respuesta.ok) {
-                    mensaje.style.color = '#1b5e20';
-                    mensaje.style.backgroundColor = '#e8f5e9';
-                    mensaje.style.border = '1px solid #c8e6c9';
-                    mensaje.textContent = 'Detalle agregado correctamente al pedido.';
-                    
-                    setTimeout(() => {
+                    mostrarMensaje('Detalle agregado correctamente al pedido.', 'exito');
+                    formulario.reset();
+
+                    setTimeout(function() {
                         window.location.href = "{% url 'listar_detalles' %}";
                     }, 1200);
+                } else if (respuesta.status === 403) {
+                    mostrarMensaje('Acceso rechazado. Comprueba tu sesión y el token CSRF.', 'error');
                 } else {
-                    mensaje.style.color = '#c62828';
-                    mensaje.style.backgroundColor = '#ffebee';
-                    mensaje.style.border = '1px solid #ffcdd2';
-                    mensaje.textContent = datos.error || 'Error al guardar el detalle.';
+                    mostrarMensaje(datos.error || 'Error al guardar el detalle.', 'error');
                 }
             } catch (error) {
-                mensaje.style.color = '#c62828';
-                mensaje.style.backgroundColor = '#ffebee';
-                mensaje.style.border = '1px solid #ffcdd2';
-                mensaje.textContent = 'Error de conexión con el servidor.';
+                console.error('Error al crear detalle:', error);
+                mostrarMensaje('Error de conexión con el servidor.', 'error');
+            } finally {
+                botonGuardar.disabled = false;
+                botonGuardar.textContent = 'Agregar ítem al pedido';
             }
         });
+
+        // =========================================
+        // MOSTRAR MENSAJES
+        // =========================================
+        function mostrarMensaje(texto, tipo) {
+            mensaje.textContent = texto;
+            mensaje.className = tipo === 'exito'
+                ? 'mensaje mensaje-exito'
+                : 'mensaje mensaje-error';
+        }
     </script>
 </body>
 </html>

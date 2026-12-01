@@ -244,7 +244,7 @@
     </svg>
 
     <div id="mensaje-carga">Cargando información del pedido...</div>
-    <div id="mensaje-error">No se pudo cargar la información. Verifique su conexión.</div>
+    <div id="mensaje-error">No se pudo cargar la información del pedido.</div>
 
     <div class="contenedor-detalle" id="contenedor-detalle">
         <div class="header-decoracion">📦 🌿 🌺</div>
@@ -297,22 +297,29 @@
     </div>
 
     <script>
-        const token = sessionStorage.getItem('token');
         const pedidoId = "{{ pedido.id }}";
+        const mensajeCarga = document.getElementById('mensaje-carga');
+        const mensajeError = document.getElementById('mensaje-error');
+        const contenedor = document.getElementById('contenedor-detalle');
 
-        if (!token) {
-            window.location.href = "{% url 'login' %}";
-        }
-
+        // =========================================
+        // OBTENER PEDIDO Y SUS DETALLES - GET
+        // API: /api/pedidos/<id>/
+        // =========================================
         async function cargarDatosPedido() {
             try {
                 const respuestaPedido = await fetch(`/api/pedidos/${pedidoId}/`, {
                     method: 'GET',
+                    credentials: 'same-origin',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json'
                     }
                 });
+
+                if (respuestaPedido.status === 401) {
+                    window.location.replace('/?expired=1');
+                    return;
+                }
 
                 if (!respuestaPedido.ok) {
                     throw new Error('Error al cargar pedido');
@@ -324,9 +331,9 @@
                 try {
                     const respuestaCliente = await fetch(`/api/clientes/${datosPedido.cliente_id}/`, {
                         method: 'GET',
+                        credentials: 'same-origin',
                         headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': 'Token ' + token
+                            'Accept': 'application/json'
                         }
                     });
                     if (respuestaCliente.ok) {
@@ -340,13 +347,13 @@
                 document.getElementById('val-fecha').textContent = datosPedido.fecha_pedido;
                 document.getElementById('val-direccion').textContent = datosPedido.direccion_entrega;
                 document.getElementById('val-estado').textContent = datosPedido.estado;
-                document.getElementById('val-total').textContent = '$' + datosPedido.total;
+                document.getElementById('val-total').textContent = '\$' + datosPedido.total;
 
                 const respuestaDetalles = await fetch('/api/detalles/', {
                     method: 'GET',
+                    credentials: 'same-origin',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json'
                     }
                 });
 
@@ -360,16 +367,15 @@
                     if (detallesPedido.length === 0) {
                         tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: #777;">Este pedido no tiene flores agregadas aún.</td></tr>';
                     } else {
-                        // Carga de nombres de flores dinámicamente si flor_nombre no viene en el payload
                         for (const d of detallesPedido) {
                             let nombreFlor = d.flor_nombre || '';
                             if (!nombreFlor && d.flor_id) {
                                 try {
                                     const respFlor = await fetch(`/api/flores/${d.flor_id}/`, {
                                         method: 'GET',
+                                        credentials: 'same-origin',
                                         headers: {
-                                            'Content-Type': 'application/json',
-                                            'Authorization': 'Token ' + token
+                                            'Accept': 'application/json'
                                         }
                                     });
                                     if (respFlor.ok) {
@@ -393,12 +399,13 @@
                     tbody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: #777;">Este pedido no tiene flores agregadas aún.</td></tr>';
                 }
 
-                document.getElementById('mensaje-carga').style.display = 'none';
-                document.getElementById('contenedor-detalle').style.display = 'block';
+                mensajeCarga.style.display = 'none';
+                contenedor.style.display = 'block';
 
             } catch (error) {
-                document.getElementById('mensaje-carga').style.display = 'none';
-                document.getElementById('mensaje-error').style.display = 'block';
+                console.error('Error al cargar datos del pedido:', error);
+                mensajeCarga.style.display = 'none';
+                mensajeError.style.display = 'block';
             }
         }
 

@@ -180,6 +180,12 @@
             transform: translateY(0);
         }
 
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
         a.volver {
             display: block;
             text-align: center;
@@ -199,19 +205,35 @@
             text-decoration: underline;
         }
 
-        #mensaje {
+        .mensaje {
+            display: none;
             margin-top: 15px;
             padding: 12px;
             border-radius: 8px;
             font-size: 13px;
             text-align: center;
-            display: none;
             font-weight: 600;
             font-family: 'Segoe UI', sans-serif;
+        }
+
+        .mensaje-error {
+            display: block;
+            color: #c62828;
+            background-color: #ffebee;
+            border: 1px solid #ffcdd2;
+        }
+
+        .mensaje-exito {
+            display: block;
+            color: #1b5e20;
+            background-color: #e8f5e9;
+            border: 1px solid #c8e6c9;
         }
     </style>
 </head>
 <body>
+
+    {% csrf_token %}
 
     <svg class="floral-corner-tl" viewBox="0 0 200 200">
         <path fill="#d88a9a" d="M40,20 C60,5 90,15 95,40 C110,30 135,45 130,70 C145,85 140,115 115,120 C120,140 100,165 80,155 C65,170 35,160 30,135 C10,135 0,110 10,90 C-5,70 10,40 30,45 C30,30 35,20 40,20 Z"/>
@@ -232,27 +254,27 @@
         <form id="formEditarFlor">
             <div class="campo-grupo">
                 <label for="nombre">Nombre de la flor:</label>
-                <input type="text" id="nombre" name="nombre" maxlength="20" value="{{ flor.nombre }}" required>
+                <input type="text" id="nombre" name="nombre" maxlength="50" value="{{ flor.nombre }}" required>
             </div>
 
             <div class="campo-grupo">
                 <label for="descripcion">Descripción:</label>
-                <textarea id="descripcion" name="descripcion" maxlength="50" required>{{ flor.descripcion }}</textarea>
+                <textarea id="descripcion" name="descripcion" required>{{ flor.descripcion }}</textarea>
             </div>
 
             <div class="campo-grupo">
                 <label for="color">Color:</label>
-                <input type="text" id="color" name="color" maxlength="15" value="{{ flor.color }}" required>
+                <input type="text" id="color" name="color" maxlength="30" value="{{ flor.color }}" required>
             </div>
 
             <div class="campo-grupo">
                 <label for="precio">Precio ($):</label>
-                <input type="number" id="precio" name="precio" value="{{ flor.precio }}" min="1" max="10000" required>
+                <input type="number" id="precio" name="precio" value="{{ flor.precio }}" min="1" required>
             </div>
 
             <div class="campo-grupo">
                 <label for="stock">Stock disponible:</label>
-                <input type="number" id="stock" name="stock" value="{{ flor.stock }}" min="0" max="1000" required>
+                <input type="number" id="stock" name="stock" value="{{ flor.stock }}" min="0" required>
             </div>
 
             <div class="checkbox-grupo">
@@ -260,10 +282,10 @@
                 <label for="disponible" style="cursor: pointer;">Flor disponible para la venta</label>
             </div>
 
-            <button type="submit">Actualizar flor</button>
+            <button type="submit" id="btnGuardar">Actualizar flor</button>
         </form>
 
-        <p id="mensaje"></p>
+        <div id="mensaje" class="mensaje" role="alert"></div>
     </div>
 
     <a href="{% url 'listar_flores' %}" class="volver">Volver a la lista de flores</a>
@@ -271,22 +293,29 @@
     <script>
         const formulario = document.getElementById('formEditarFlor');
         const mensaje = document.getElementById('mensaje');
-        const token = sessionStorage.getItem('token');
+        const botonGuardar = document.getElementById('btnGuardar');
         const florId = "{{ flor.id }}";
 
-        if (!token) {
-            window.location.href = "{% url 'login' %}";
-        }
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
+        // =========================================
+        // OBTENER FLOR - GET
+        // API: /api/flores/<id>/
+        // =========================================
         async function cargarDatosFlor() {
             try {
                 const respuesta = await fetch(`/api/flores/${florId}/`, {
                     method: 'GET',
+                    credentials: 'same-origin',
                     headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json'
                     }
                 });
+
+                if (respuesta.status === 401) {
+                    window.location.replace('/?expired=1');
+                    return;
+                }
 
                 if (respuesta.ok) {
                     const datos = await respuesta.json();
@@ -299,64 +328,91 @@
                     document.getElementById('disponible').checked = datos.disponible;
                 }
             } catch (error) {
-                console.error('Error al cargar los datos de la flor:', error);
+                console.error('Error al cargar datos de la flor:', error);
             }
         }
 
         cargarDatosFlor();
 
+        // =========================================
+        // ACTUALIZAR FLOR - PUT
+        // API: /api/flores/<id>/
+        // =========================================
         formulario.addEventListener('submit', async function(event) {
             event.preventDefault();
 
+            const nombre = document.getElementById('nombre').value.trim();
+            const descripcion = document.getElementById('descripcion').value.trim();
+            const color = document.getElementById('color').value.trim();
+            const precio = parseInt(document.getElementById('precio').value);
+            const stock = parseInt(document.getElementById('stock').value);
+            const disponible = document.getElementById('disponible').checked;
+
+            if (!nombre || !descripcion || !color) {
+                mostrarMensaje('Todos los campos son obligatorios.', 'error');
+                return;
+            }
+
             const datosFlor = {
-                nombre: document.getElementById('nombre').value.trim(),
-                descripcion: document.getElementById('descripcion').value.trim(),
-                color: document.getElementById('color').value.trim(),
-                precio: parseInt(document.getElementById('precio').value),
-                stock: parseInt(document.getElementById('stock').value),
-                disponible: document.getElementById('disponible').checked
+                nombre: nombre,
+                descripcion: descripcion,
+                color: color,
+                precio: precio,
+                stock: stock,
+                disponible: disponible
             };
 
-            mensaje.style.display = 'block';
-            mensaje.style.color = '#555';
-            mensaje.style.backgroundColor = '#faf8f5';
-            mensaje.style.border = '1px solid #ebdada';
-            mensaje.textContent = 'Actualizando flor...';
+            botonGuardar.disabled = true;
+            botonGuardar.textContent = 'Actualizando...';
 
             try {
                 const respuesta = await fetch(`/api/flores/${florId}/`, {
                     method: 'PUT',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': 'Token ' + token
+                        'Accept': 'application/json',
+                        'X-CSRFToken': csrfToken
                     },
                     body: JSON.stringify(datosFlor)
                 });
 
+                if (respuesta.status === 401) {
+                    window.location.replace('/?expired=1');
+                    return;
+                }
+
                 const datos = await respuesta.json();
 
                 if (respuesta.ok) {
-                    mensaje.style.color = '#1b5e20';
-                    mensaje.style.backgroundColor = '#e8f5e9';
-                    mensaje.style.border = '1px solid #c8e6c9';
-                    mensaje.textContent = 'Flor actualizada correctamente.';
-                    
-                    setTimeout(() => {
+                    mostrarMensaje('Flor actualizada correctamente. Volviendo al catálogo...', 'exito');
+
+                    setTimeout(function() {
                         window.location.href = "{% url 'listar_flores' %}";
                     }, 1200);
+                } else if (respuesta.status === 403) {
+                    mostrarMensaje('Acceso rechazado. Comprueba tu sesión y el token CSRF.', 'error');
                 } else {
-                    mensaje.style.color = '#c62828';
-                    mensaje.style.backgroundColor = '#ffebee';
-                    mensaje.style.border = '1px solid #ffcdd2';
-                    mensaje.textContent = datos.errores ? datos.errores.join(' ') : 'Error al actualizar la flor.';
+                    mostrarMensaje(datos.errores ? datos.errores.join(' ') : 'Error al actualizar la flor.', 'error');
                 }
             } catch (error) {
-                mensaje.style.color = '#c62828';
-                mensaje.style.backgroundColor = '#ffebee';
-                mensaje.style.border = '1px solid #ffcdd2';
-                mensaje.textContent = 'Error de conexión con el servidor.';
+                console.error('Error al actualizar flor:', error);
+                mostrarMensaje('Error de conexión con el servidor.', 'error');
+            } finally {
+                botonGuardar.disabled = false;
+                botonGuardar.textContent = 'Actualizar flor';
             }
         });
+
+        // =========================================
+        // MOSTRAR MENSAJES
+        // =========================================
+        function mostrarMensaje(texto, tipo) {
+            mensaje.textContent = texto;
+            mensaje.className = tipo === 'exito'
+                ? 'mensaje mensaje-exito'
+                : 'mensaje mensaje-error';
+        }
     </script>
 </body>
 </html>
